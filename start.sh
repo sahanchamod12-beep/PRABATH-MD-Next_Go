@@ -12,7 +12,6 @@ MANIFEST=$(curl -s -H "Authorization: Bearer $TOKEN" \
   -H "Accept: application/vnd.oci.image.index.v1+json, application/vnd.oci.image.manifest.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, application/vnd.docker.distribution.manifest.v2+json" \
   "https://ghcr.io/v2/${REPO}/manifests/${TAG}")
 
-# Multi-arch manifest index එකක් නම් linux/amd64 digest එක හරියටම ගැනීම
 AMD64_DIGEST=$(echo "$MANIFEST" | python3 -c "
 import sys, json
 data = json.load(sys.stdin)
@@ -46,12 +45,19 @@ for LAYER in $LAYERS; do
     "https://ghcr.io/v2/${REPO}/blobs/${LAYER}" | tar -xzf - -C app_rootfs 2>/dev/null || true
 done
 
-# Extracted files අතරින් compiled binary එක හොයාගැනීම
-BIN_PATH=$(find app_rootfs -maxdepth 3 -type f -executable ! -path "*/bin/*" ! -path "*/usr/*" ! -path "*/lib/*" ! -path "*/etc/*" | head -n 1)
+echo "Files inside app_rootfs/app:"
+ls -laR app_rootfs/app 2>/dev/null || true
+
+# /app ඇතුළේ තියෙන ලොකුම regular file එක (compiled binary) හොයාගැනීම
+BIN_PATH=$(find app_rootfs/app -type f -printf '%s %p\n' 2>/dev/null | sort -nr | awk 'NR==1{print $2}')
+
+# /app ඇතුළේ නැත්නම් rootfs එකේ වෙන තැනක තියෙනවද බැලීම
+if [ -z "$BIN_PATH" ]; then
+  BIN_PATH=$(find app_rootfs -maxdepth 3 -type f ! -path "*/bin/*" ! -path "*/usr/*" ! -path "*/lib/*" ! -path "*/etc/*" ! -path "*/dev/*" ! -path "*/proc/*" ! -path "*/sys/*" -printf '%s %p\n' 2>/dev/null | sort -nr | awk 'NR==1{print $2}')
+fi
 
 if [ -z "$BIN_PATH" ]; then
   echo "Error: Binary not found in extracted layers!"
-  ls -la app_rootfs
   exit 1
 fi
 
