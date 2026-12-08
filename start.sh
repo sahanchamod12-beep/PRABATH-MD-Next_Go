@@ -55,18 +55,26 @@ fi
 
 chmod +x "$BIN_PATH"
 
-# Dashboard (port 8080) public URL ekak hadanna cloudflared download kirima
-echo "4. Starting tunnel for Dashboard (port 8080)..."
-curl -sL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64" -o "$ROOT_DIR/cloudflared"
-chmod +x "$ROOT_DIR/cloudflared"
-"$ROOT_DIR/cloudflared" tunnel --url http://localhost:8080 --no-autoupdate > "$ROOT_DIR/tunnel.log" 2>&1 &
-
-# Tunnel URL eka generate wenakam thappara 5k balala log eke print kirima
-sleep 5
-TUNNEL_URL=$(grep -o 'https://[a-zA-Z0-9-]*\.trycloudflare\.com' "$ROOT_DIR/tunnel.log" | head -n 1)
-echo "=========================================================="
-echo "🌐 DASHBOARD URL: ${TUNNEL_URL:-Check tunnel.log}"
-echo "=========================================================="
+# Dashboard (port 8080) permanent URL ekak hadanna tunnel start kirima
+if [ -n "$NGROK_AUTHTOKEN" ] && [ -n "$NGROK_DOMAIN" ]; then
+  echo "4. Starting Ngrok static tunnel for Dashboard (port 8080)..."
+  curl -sL "https://bin.equinox.io/c/bNyj1mQVY4c/ngrok-v3-stable-linux-amd64.tgz" | tar -xz -C "$ROOT_DIR"
+  "$ROOT_DIR/ngrok" config add-authtoken "$NGROK_AUTHTOKEN"
+  "$ROOT_DIR/ngrok" http --url="$NGROK_DOMAIN" 8080 > "$ROOT_DIR/tunnel.log" 2>&1 &
+  echo "=========================================================="
+  echo "🌐 PERMANENT DASHBOARD URL: https://$NGROK_DOMAIN"
+  echo "=========================================================="
+else
+  echo "4. NGROK variables not set — falling back to Cloudflare quick tunnel..."
+  curl -sL "https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64" -o "$ROOT_DIR/cloudflared"
+  chmod +x "$ROOT_DIR/cloudflared"
+  "$ROOT_DIR/cloudflared" tunnel --url http://localhost:8080 --no-autoupdate > "$ROOT_DIR/tunnel.log" 2>&1 &
+  sleep 5
+  TUNNEL_URL=$(grep -o 'https://[a-zA-Z0-9-]*\.trycloudflare\.com' "$ROOT_DIR/tunnel.log" | head -n 1)
+  echo "=========================================================="
+  echo "🌐 TEMPORARY DASHBOARD URL: ${TUNNEL_URL:-Check tunnel.log}"
+  echo "=========================================================="
+fi
 
 mkdir -p "$ROOT_DIR/app_rootfs/app"
 cd "$ROOT_DIR/app_rootfs/app"
